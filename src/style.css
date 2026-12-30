@@ -1,0 +1,200 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    16px/1.85 system-ui,
+    sans-serif;
+  color: #203b39;
+  background: #f4f5ef;
+}
+header {
+  background: #113e3b;
+  color: white;
+  padding: 17px 20px;
+}
+header div,
+main {
+  max-width: 1120px;
+  margin: auto;
+}
+header div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+header b {
+  font-size: 21px;
+  letter-spacing: 2px;
+}
+span {
+  color: #c3e8d8;
+  font-size: 14px;
+}
+main {
+  padding: 20px 16px 64px;
+}
+nav {
+  margin-bottom: 16px;
+}
+button,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #d6dfda;
+  border-radius: 10px;
+  padding: 8px 15px;
+  margin: 3px 5px 3px 0;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:hover {
+  border-color: #21716b;
+}
+.primary {
+  background: #11635c;
+  color: white;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 285px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+article,
+aside {
+  padding: 30px 38px;
+  border: 1px solid #dfe6df;
+  border-radius: 18px;
+  background: white;
+}
+aside {
+  padding: 18px;
+  font-size: 14px;
+  position: sticky;
+  top: 12px;
+  max-height: 95vh;
+  overflow: auto;
+}
+section,
+details {
+  border-top: 1px solid #e2e9e4;
+  padding: 17px 0;
+}
+summary {
+  font-weight: 600;
+}
+.row,
+.choice,
+textarea,
+input:not([type="checkbox"]) {
+  width: 100%;
+  text-align: left;
+}
+.row {
+  border: none;
+  padding: 6px;
+  margin: 2px 0;
+}
+.row:hover,
+.active {
+  background: #e1f1eb;
+  color: #095e52;
+  font-weight: 600;
+}
+.switch {
+  margin-top: 14px;
+}
+.switch button {
+  font-size: 14px;
+}
+small {
+  font-size: 14px;
+  color: #12665d;
+  font-weight: 650;
+  letter-spacing: 0.6px;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.5;
+  margin: 16px 0;
+}
+h1 {
+  font-size: 29px;
+}
+h2 {
+  font-size: 21px;
+}
+p,
+h2 {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+p {
+  margin: 10px 0;
+}
+.example {
+  background: #fcf5e4;
+  border: none;
+  padding: 19px 24px;
+  border-radius: 14px;
+  margin: 5px 0 16px;
+}
+.example small {
+  color: #88571b;
+}
+figure {
+  text-align: center;
+  margin: 20px 0;
+}
+figcaption {
+  font-size: 13px;
+  color: #615d4c;
+}
+img {
+  max-width: 100%;
+}
+textarea {
+  min-height: 150px;
+}
+label {
+  display: block;
+  margin: 10px 0;
+}
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #11635c;
+}
+@media (max-width: 780px) {
+  .layout {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  aside,
+  article {
+    position: static;
+    width: 100%;
+    padding: 18px;
+  }
+  main {
+    padding: 12px;
+  }
+  button {
+    padding: 7px 10px;
+  }
+  nav button {
+    font-size: 14px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  .example {
+    padding: 14px;
+  }
+}

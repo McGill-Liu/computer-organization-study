@@ -1,0 +1,540 @@
+import React, { useState, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import data from "./data.json";
+import content from "./lessons.txt?raw";
+import "./style.css";
+
+const { Q, P, groups } = data;
+const lessons = Object.fromEntries(
+  content
+    .trim()
+    .split(/\n\n+/)
+    .map((block) => {
+      const [first, ...rest] = block.split("\n");
+      return [
+        first.split(" ")[0],
+        [first.slice(first.indexOf(" ") + 1), ...rest],
+      ];
+    }),
+);
+const order = groups.flatMap((g) => g[1]),
+  core = order.slice(0, -3),
+  main = core.filter((k) => !k.startsWith("练"));
+const label = (k) =>
+  k.startsWith("练") ? "变式 " + k[1] : "作业 " + k[0] + "." + k.slice(1);
+const objective = (k) => "一三".includes(k[0]);
+const points = (k) => ({ 一: 2, 三: 6, 二: 10, 四: 12, 五: 16 })[k[0]];
+const score = (k, d) =>
+  (Q[k].a.filter((s, i) => d?.[i]?.replace(/\s/g, "") === s).length *
+    points(k)) /
+  Q[k].a.length;
+const initial = JSON.parse(localStorage.getItem("coStudy2") || "{}");
+function Figures({ id }) {
+  return Q[id].p.map((n) => (
+    <figure key={n}>
+      <img src={"data:image/png;base64," + P[n]} />
+      <figcaption>
+        作业原图 · {["I/O 接口", "硬布线控制器", "微程序控制器"][n - 11]}
+      </figcaption>
+    </figure>
+  ));
+}
+function Lesson({ id, onPractice }) {
+  const [title, a, b, example, question, answer] = lessons[id];
+  return (
+    <>
+      <h1>{title}</h1>
+      <section>
+        <small>01　从头理解</small>
+        <p>{a}</p>
+        <p>{b}</p>
+      </section>
+      <section className="example">
+        <small>02　跟着例子走一遍</small>
+        {example.split(/(?=[①②③④⑤])/).map((s) => (
+          <p key={s}>{s}</p>
+        ))}
+        <Figures id={id} />
+      </section>
+      <section>
+        <small>03　先试着口头回答</small>
+        <h3>{question}</h3>
+        <details>
+          <summary>展开自测解析</summary>
+          <p>{answer}</p>
+        </details>
+      </section>
+      <button className="primary" onClick={onPractice}>
+        学完了，去做题 →
+      </button>
+    </>
+  );
+}
+function Form({ id, value = [], change, locked = false }) {
+  const { t, o } = Q[id];
+  return (
+    <>
+      <h2>{t}</h2>
+      {o.length ? (
+        o.map((s, i) => {
+          const letter = "ABCD"[i];
+          return (
+            <button
+              disabled={locked}
+              className={"choice " + (value[0] === letter ? "active" : "")}
+              key={s}
+              onClick={() => change([letter])}
+            >
+              {letter}　{s}
+            </button>
+          );
+        })
+      ) : id[0] === "三" ? (
+        [0, 1].map((i) => (
+          <input
+            key={i}
+            disabled={locked}
+            placeholder={"第 " + (i + 1) + " 空"}
+            value={value[i] || ""}
+            onChange={(e) => {
+              let a = value.slice();
+              a[i] = e.target.value;
+              change(a);
+            }}
+          />
+        ))
+      ) : (
+        <textarea
+          disabled={locked}
+          placeholder="写出步骤或关键词。框图请在纸上画。"
+          value={value[0] || ""}
+          onChange={(e) => change([e.target.value])}
+        />
+      )}
+    </>
+  );
+}
+function Answer({ id }) {
+  const { a, h } = Q[id];
+  return (
+    <section className="example">
+      <small>参考答案</small>
+      {a.map((s, i) => (
+        <p key={i}>
+          {i + 1}．{s}
+        </p>
+      ))}
+      <p>{h}</p>
+      <Figures id={id} />
+    </section>
+  );
+}
+function Practice({ id, value, change, mark, back }) {
+  const [checked, set] = useState(false);
+  const fail = objective(id) && score(id, value) !== points(id);
+  return (
+    <>
+      <Form
+        id={id}
+        value={value}
+        change={(a) => {
+          change(a);
+          set(false);
+        }}
+      />
+      <div>
+        <button
+          className="primary"
+          onClick={() => {
+            set(true);
+            if (fail) mark(1, false);
+          }}
+        >
+          核对答案
+        </button>
+        <button onClick={back}>返回讲解</button>
+      </div>
+      {checked && (
+        <>
+          <h3>
+            {objective(id)
+              ? fail
+                ? "已记录错题 · 请核对原词或选项"
+                : "答对了！"
+              : "请按要点逐项核对"}
+          </h3>
+          <Answer id={id} />
+          <button onClick={() => mark(1)}>还需复习</button>
+          {fail ? (
+            <button
+              onClick={() => {
+                change([]);
+                set(false);
+              }}
+            >
+              重做
+            </button>
+          ) : (
+            <button className="primary" onClick={() => mark(2)}>
+              独立答对 · 下一题 →
+            </button>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+function newExam() {
+  const pick = (type, n) =>
+    main
+      .filter((k) => k[0] === type)
+      .map((k) => [Math.random(), k])
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, n)
+      .map((x) => x[1]);
+  return {
+    l: [
+      ...pick("一", 10),
+      ...pick("三", 3),
+      "二4",
+      ...pick("四", 3),
+      ...pick("五", 1),
+    ],
+    r: {},
+    d: {},
+    t: Date.now(),
+    i: 0,
+  };
+}
+function Timer({ start }) {
+  const [now, set] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => set(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - start) / 1000));
+  return (
+    <small>
+      用时 {Math.floor(seconds / 60)} 分 {seconds % 60} 秒
+    </small>
+  );
+}
+function Exam({ m, set, finish }) {
+  if (!m)
+    return (
+      <article>
+        <small>全卷 100 分 · 正计时</small>
+        <h1>闭卷模拟</h1>
+        <p>
+          10 道单选、3 道双空填空、1 道浮点计算、3 道简答和 1
+          道叙述。客观题按原答案判分，主观题交卷后逐点自评。建议备好草稿纸。
+        </p>
+        <button className="primary" onClick={() => set(newExam())}>
+          开始模拟
+        </button>
+      </article>
+    );
+  const i = m.i || 0,
+    id = m.l[i];
+  function jump(i) {
+    set({ ...m, i });
+    scrollTo(0, 0);
+  }
+  const pts = (k) =>
+    objective(k)
+      ? score(k, m.d[k])
+      : (points(k) * Q[k].a.filter((_, j) => m.r[k + j]).length) /
+        Q[k].a.length;
+  if (m.end)
+    return (
+      <article>
+        <h1>
+          模拟估分　{+m.l.reduce((n, k) => n + pts(k), 0).toFixed(1)} / 100
+        </h1>
+        <p>
+          用时 {Math.ceil((m.end - m.t) / 60000)}{" "}
+          分钟。主观题勾选你答出的要点，按题内均分估算。填空按原词匹配。
+        </p>
+        <button
+          className="primary"
+          onClick={() =>
+            finish(
+              Object.fromEntries(
+                m.l.map((k) => [k, pts(k) === points(k) ? 2 : 1]),
+              ),
+            )
+          }
+        >
+          完成自评，更新错题
+        </button>
+        <button
+          onClick={() => {
+            if (confirm("替换这份试卷？")) set(newExam());
+          }}
+        >
+          重新组卷
+        </button>
+        {m.l.map((k) => (
+          <section key={k}>
+            <small>
+              {label(k)}　{+pts(k).toFixed(1)} / {points(k)} 分
+            </small>
+            <Form id={k} value={m.d[k]} locked />
+            {!objective(k) &&
+              Q[k].a.map((s, j) => (
+                <label key={j}>
+                  <input
+                    type="checkbox"
+                    checked={!!m.r[k + j]}
+                    onChange={(e) =>
+                      set({ ...m, r: { ...m.r, [k + j]: e.target.checked } })
+                    }
+                  />
+                  {s}
+                </label>
+              ))}
+            <Answer id={k} />
+          </section>
+        ))}
+        <button onClick={() => scrollTo(0, 0)}>
+          回顶部查看分数并更新错题 ↑
+        </button>
+      </article>
+    );
+  return (
+    <article>
+      <Timer start={m.t} />
+      <p>
+        {m.l.map((k, j) => (
+          <button
+            className={i === j ? "primary" : ""}
+            key={k}
+            onClick={() => jump(j)}
+          >
+            {j + 1}
+            {m.d[k]?.some(Boolean) ? " ✓" : ""}
+          </button>
+        ))}
+      </p>
+      <small>
+        第 {i + 1} / 18 题　{points(id)} 分
+      </small>
+      <Form
+        id={id}
+        value={m.d[id]}
+        change={(a) => set({ ...m, d: { ...m.d, [id]: a } })}
+      />
+      {i > 0 && <button onClick={() => jump(i - 1)}>上一题</button>}
+      {i < 17 && (
+        <button className="primary" onClick={() => jump(i + 1)}>
+          下一题
+        </button>
+      )}
+      <button
+        onClick={() => {
+          if (confirm("确认交卷并查看答案？")) {
+            set({ ...m, end: Date.now() });
+            scrollTo(0, 0);
+          }
+        }}
+      >
+        交卷
+      </button>
+    </article>
+  );
+}
+function App() {
+  const [state, update] = useState(initial),
+    [page, tab] = useState(0),
+    [practice, toggle] = useState(false);
+  const { s = {}, d = {}, k = "一2", m } = state;
+  function patch(values) {
+    const next = { ...state, ...values };
+    update(next);
+    localStorage.setItem("coStudy2", JSON.stringify(next));
+  }
+  const wrong = order.filter((x) => s[x] === 1),
+    count = main.filter((x) => s[x] === 2).length;
+  const group = groups.find((g) => g[1].includes(k));
+  function open(id, exercise = false, p = 0) {
+    patch({ k: id });
+    toggle(exercise);
+    tab(p);
+    scrollTo(0, 0);
+  }
+  function mark(n, advance = true) {
+    const next = order[order.indexOf(k) + 1],
+      retry = wrong.find((x) => x !== k);
+    const to = page === 2 ? retry : next;
+    patch({
+      s: { ...s, [k]: n },
+      d: advance ? { ...d, [k]: [] } : d,
+      k: advance && to ? to : k,
+    });
+    if (advance) {
+      toggle(page === 2 && !!retry);
+      if (!to || (page === 0 && k === "五4")) tab(1);
+      scrollTo(0, 0);
+    }
+  }
+  const row = (id) => (
+    <button
+      key={id}
+      className={"row " + (id === k ? "active" : "")}
+      onClick={() => open(id, page === 2, page)}
+    >
+      {["○", "↻", "✓"][s[id] || 0]}　{lessons[id][0]}
+    </button>
+  );
+  return (
+    <>
+      <header>
+        <div>
+          <b>计组自习室</b>
+          <span>已掌握 {count} / 26</span>
+        </div>
+      </header>
+      <main>
+        <nav>
+          {[
+            "逐题学习",
+            "学习路线",
+            "错题本 " + wrong.length,
+            "模拟考试",
+            "考前速背",
+          ].map((t, i) => (
+            <button
+              key={i}
+              className={page === i ? "primary" : ""}
+              onClick={() => {
+                if (i === 2 && wrong.length) open(wrong[0], true, 2);
+                else if (i === 0 && page === 2) open(k);
+                else {
+                  tab(i);
+                  toggle(false);
+                }
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+        {page === 1 ? (
+          <article>
+            <small>零基础 · 期末作业</small>
+            <h1>先讲解，再自测，最后闭卷写</h1>
+            <p>
+              建议每天学两个单元，第二天先重做错题。时间紧时，优先补码、浮点和全部简答叙述。简答与叙述合计
+              52 分，计算 10 分，单选 20 分，填空 18 分。
+            </p>
+            <p>
+              主线 26 道作业，另有 2 道变式和 3
+              道选学。进度仅保存在当前浏览器和打开位置。
+            </p>
+            {groups.map(([name, ids, intro]) => (
+              <section key={name}>
+                <h2>{name}</h2>
+                <p>{intro}</p>
+                <small>
+                  已掌握 {ids.filter((x) => s[x] === 2).length} / {ids.length}　
+                </small>
+                <button
+                  onClick={() => open(ids.find((x) => s[x] !== 2) || ids[0])}
+                >
+                  进入单元 →
+                </button>
+              </section>
+            ))}
+          </article>
+        ) : page === 3 ? (
+          <Exam
+            m={m}
+            set={(m) => patch({ m })}
+            finish={(results) => {
+              patch({
+                s: { ...s, ...results },
+                d: { ...d, ...Object.fromEntries(m.l.map((x) => [x, []])) },
+              });
+              tab(1);
+            }}
+          />
+        ) : page === 4 ? (
+          <article>
+            <h1>考前速背</h1>
+            {["四", "五", "二", "三", "一"].flatMap((type) =>
+              main
+                .filter((x) => x[0] === type)
+                .map((x) => (
+                  <details key={x}>
+                    <summary>
+                      {label(x)}　{lessons[x][0]}
+                    </summary>
+                    <p>{Q[x].t}</p>
+                    {Q[x].o.map((s, i) => (
+                      <div key={i}>
+                        {"ABCD"[i]}　{s}
+                      </div>
+                    ))}
+                    <Answer id={x} />
+                  </details>
+                )),
+            )}
+          </article>
+        ) : page === 2 && !wrong.length ? (
+          <article>暂无错题。练习后可选择「还需复习」。</article>
+        ) : (
+          <div className="layout">
+            <aside>
+              <small>{page === 2 ? "待重做" : "课程目录"}</small>
+              {page === 2
+                ? wrong.map(row)
+                : groups.map((g) => (
+                    <details key={g[0]} open={g === group}>
+                      <summary>{g[0]}</summary>
+                      {g[1].map(row)}
+                    </details>
+                  ))}
+            </aside>
+            <article key={k + page}>
+              <small>
+                {group[0]}　 /　 {label(k)}
+              </small>
+              <div className="switch">
+                <button
+                  className={!practice ? "active" : ""}
+                  onClick={() => toggle(false)}
+                >
+                  知识讲解
+                </button>
+                <button
+                  className={practice ? "active" : ""}
+                  onClick={() => toggle(true)}
+                >
+                  独立做题
+                </button>
+              </div>
+              {practice ? (
+                <Practice
+                  id={k}
+                  value={d[k]}
+                  change={(a) => patch({ d: { ...d, [k]: a } })}
+                  mark={mark}
+                  back={() => toggle(false)}
+                />
+              ) : (
+                <Lesson
+                  id={k}
+                  onPractice={() => {
+                    toggle(true);
+                    scrollTo(0, 0);
+                  }}
+                />
+              )}
+            </article>
+          </div>
+        )}
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
