@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import data from "./data.json";
+import { packs, cues } from "./cram.js";
 import originals from "./original.json";
 import walkthrough from "./walk.json";
 import content from "./lessons.txt?raw";
@@ -431,9 +432,115 @@ function Exam({ m, set, finish }) {
     </article>
   );
 }
+const deck = packs.flatMap((p) => p[1].split(" "));
+function Sprint({ state, patch, open }) {
+  const { pile = deck, miss = [], blind = false } = state.sprint || {};
+  const [flip, setFlip] = useState(false);
+  const id = pile[0],
+    visible = !blind || flip;
+  function change(list, hide = blind, review = miss) {
+    patch({ sprint: { pile: list, miss: review, blind: hide } });
+    setFlip(false);
+    scrollTo(0, 0);
+  }
+  function grade(again) {
+    const review = miss.filter((x) => x !== id);
+    if (again) review.push(id);
+    change(pile.slice(1), blind, review);
+  }
+  const pack = packs.find((p) => p[1].split(" ").includes(id));
+  return (
+    <article className="sprint">
+      <div className="bar">
+        <button
+          className={!blind ? "active" : ""}
+          onClick={() => change(pile.length ? pile : deck, false)}
+        >
+          看口诀
+        </button>
+        <button
+          className={blind ? "active" : ""}
+          onClick={() => change(pile.length ? pile : deck, true)}
+        >
+          遮答案背
+        </button>
+        <button disabled={!miss.length} onClick={() => change(miss, true)}>
+          只背没记住的 · {miss.length}
+        </button>
+      </div>
+      {id ? (
+        <div key={id}>
+          <small>
+            {pack[0]}　/　{label(id)}　·　本轮剩 {pile.length} 题
+          </small>
+          <h2>
+            <Text value={Q[id].t} />
+          </h2>
+          {Q[id].o.map((v, i) => (
+            <div key={i}>
+              {"ABCD"[i]}　{v}
+            </div>
+          ))}
+          {visible ? (
+            <>
+              <section className="example">
+                <small>记忆提示 · 考场上按下面的要点展开</small>
+                <h2>{cues[id][0]}</h2>
+                <p>{cues[id][1]}</p>
+              </section>
+              <div className="bar">
+                <button onClick={() => grade(true)}>没记住</button>
+                <button onClick={() => change(pile, true)}>遮住再背</button>
+                <button className="primary" onClick={() => grade(false)}>
+                  会了，下一题 →
+                </button>
+              </div>
+              {Q[id].p.length > 0 && <Figures id={id} />}
+              <details>
+                <summary>核对 Word 原答案</summary>
+                <Source id={id} />
+              </details>
+              <button onClick={() => open(id)}>看零基础讲解</button>
+            </>
+          ) : (
+            <button className="primary" onClick={() => setFlip(true)}>
+              背完了，显示答案
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <h2>本轮结束</h2>
+          {miss.length > 0 ? (
+            <button className="primary" onClick={() => change(miss, true)}>
+              再背没记住的 {miss.length} 题
+            </button>
+          ) : (
+            <button className="primary" onClick={() => change(deck, true)}>
+              闭卷复述全部 26 题
+            </button>
+          )}
+        </>
+      )}
+      <section>
+        <small>跳到指定题型 · 全部来自期末作业</small>
+        <p>
+          先手写浮点，再拿填空。简答和叙述共 52
+          分，盖住答案说出关键词，画图题动笔画一次。最后扫单选和补码。
+        </p>
+        <button onClick={() => change(deck)}>全部 26 题</button>
+        {packs.map(([title, list]) => (
+          <button key={title} onClick={() => change(list.split(" "))}>
+            {title}
+          </button>
+        ))}
+      </section>
+    </article>
+  );
+}
 function App() {
   const [state, update] = useState(initial),
-    [page, tab] = useState(0),
+    [page, tab] = useState(6),
     [practice, toggle] = useState(false);
   const { s = {}, d = {}, k = "一2", m } = state;
   function patch(values) {
@@ -486,6 +593,12 @@ function App() {
       </header>
       <main>
         <nav>
+          <button
+            className={page === 6 ? "primary" : ""}
+            onClick={() => tab(6)}
+          >
+            考前冲刺
+          </button>
           {[
             "逐题学习",
             "学习路线",
@@ -511,13 +624,15 @@ function App() {
             </button>
           ))}
         </nav>
-        {page === 1 ? (
+        {page === 6 ? (
+          <Sprint state={state} patch={patch} open={open} />
+        ) : page === 1 ? (
           <article>
             <small>零基础 · 期末作业</small>
             <h1>先讲解，再自测，最后闭卷写</h1>
             <p>
-              建议每天学两个单元，第二天先重做错题。时间紧时，优先补码、浮点和全部简答叙述。简答与叙述合计
-              52 分，计算 10 分，单选 20 分，填空 18 分。
+              用「考前冲刺」先过一轮，记不住的题再回来查讲解。简答与叙述合计 52
+              分，计算 10 分，单选 20 分，填空 18 分。
             </p>
             <p>
               主线 26 道作业，另有 2 道变式和 3
