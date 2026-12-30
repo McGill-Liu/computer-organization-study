@@ -1,10 +1,58 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import data from "./data.json";
+import originals from "./original.json";
+import walkthrough from "./walk.json";
 import content from "./lessons.txt?raw";
 import "./style.css";
 
 const { Q, P, groups } = data;
+const ids = Object.keys(originals);
+const optional = ["二1", "二2", "五3"];
+const sections = [
+  "一、单选题",
+  "二、计算题",
+  "三、填空题",
+  "四、简述题",
+  "五、叙述题",
+];
+for (const id of ids) {
+  const { prompt, lines } = originals[id];
+  Q[id].t = prompt;
+  if (id[0] === "一")
+    Q[id].o = lines.slice(1, 5).map((s) => s.trim().slice(1).trim());
+}
+groups[2][1] = ["二4"];
+groups.push([
+  "08　拓展练习",
+  ["练1", "练2"],
+  "换数字练习浮点加法。仅用于巩固，不进入模拟卷。",
+]);
+function Text({ value }) {
+  return value
+    .split(/(<sup>.*?<\/sup>|<sub>.*?<\/sub>)/g)
+    .map((s, i) =>
+      i % 2
+        ? React.createElement(s.slice(1, 4), { key: i }, s.slice(5, -6))
+        : s,
+    );
+}
+function Source({ id }) {
+  return (
+    <section className="source">
+      <small>期末作业 · 原题与原答案　{label(id)}</small>
+      {originals[id].lines.map((line, i) =>
+        typeof line === "number" ? (
+          <Figures key={i} id={id} only={line} />
+        ) : (
+          <div key={i}>
+            <Text value={line} />
+          </div>
+        ),
+      )}
+    </section>
+  );
+}
 const lessons = Object.fromEntries(
   content
     .trim()
@@ -18,8 +66,7 @@ const lessons = Object.fromEntries(
     }),
 );
 const order = groups.flatMap((g) => g[1]),
-  core = order.slice(0, -3),
-  main = core.filter((k) => !k.startsWith("练"));
+  main = ids.filter((k) => !optional.includes(k));
 const label = (k) =>
   k.startsWith("练") ? "变式 " + k[1] : "作业 " + k[0] + "." + k.slice(1);
 const objective = (k) => "一三".includes(k[0]);
@@ -29,21 +76,36 @@ const score = (k, d) =>
     points(k)) /
   Q[k].a.length;
 const initial = JSON.parse(localStorage.getItem("coStudy2") || "{}");
-function Figures({ id }) {
-  return Q[id].p.map((n) => (
-    <figure key={n}>
-      <img src={"data:image/png;base64," + P[n]} />
-      <figcaption>
-        作业原图 · {["I/O 接口", "硬布线控制器", "微程序控制器"][n - 11]}
-      </figcaption>
-    </figure>
-  ));
+function Figures({ id, only }) {
+  return Q[id].p
+    .filter((n) => !only || n === only)
+    .map((n) => (
+      <figure key={n}>
+        <img src={"data:image/png;base64," + P[n]} />
+        <figcaption>
+          作业原图 · {["I/O 接口", "硬布线控制器", "微程序控制器"][n - 11]}
+        </figcaption>
+      </figure>
+    ));
 }
 function Lesson({ id, onPractice }) {
   const [title, a, b, example, question, answer] = lessons[id];
   return (
     <>
       <h1>{title}</h1>
+      {originals[id] && (
+        <div className="prompt">
+          <small>这道原题要你做什么</small>
+          <p>
+            <Text value={Q[id].t} />
+          </p>
+          {Q[id].o.map((v, i) => (
+            <div key={i}>
+              {"ABCD"[i]}　{v}
+            </div>
+          ))}
+        </div>
+      )}
       <section>
         <small>01　从头理解</small>
         <p>{a}</p>
@@ -64,6 +126,12 @@ function Lesson({ id, onPractice }) {
           <p>{answer}</p>
         </details>
       </section>
+      {originals[id] && (
+        <details>
+          <summary>04　原题逐步讲解与易错点</summary>
+          <Guide id={id} />
+        </details>
+      )}
       <button className="primary" onClick={onPractice}>
         学完了，去做题 →
       </button>
@@ -74,7 +142,9 @@ function Form({ id, value = [], change, locked = false }) {
   const { t, o } = Q[id];
   return (
     <>
-      <h2>{t}</h2>
+      <h2>
+        <Text value={t} />
+      </h2>
       {o.length ? (
         o.map((s, i) => {
           const letter = "ABCD"[i];
@@ -117,15 +187,30 @@ function Form({ id, value = [], change, locked = false }) {
 function Answer({ id }) {
   const { a, h } = Q[id];
   return (
+    <>
+      {originals[id] && <Source id={id} />}
+      <Guide id={id} />
+    </>
+  );
+}
+function Guide({ id }) {
+  const { a, h } = Q[id];
+  return (
     <section className="example">
-      <small>参考答案</small>
-      {a.map((s, i) => (
-        <p key={i}>
-          {i + 1}．{s}
-        </p>
-      ))}
-      <p>{h}</p>
-      <Figures id={id} />
+      <small>
+        {originals[id]
+          ? "讲解补充 · 解题思路与记忆要点"
+          : "拓展练习 · 参考解法"}
+      </small>
+      {objective(id) && <p>答案　{a.join("、")}</p>}
+      <p>{walkthrough[id] || h}</p>
+      {objective(id) && <p>{h}</p>}
+      {!objective(id) &&
+        a.map((s, i) => (
+          <p key={i}>
+            {i + 1}．{s}
+          </p>
+        ))}
     </section>
   );
 }
@@ -196,7 +281,7 @@ function newExam() {
     l: [
       ...pick("一", 10),
       ...pick("三", 3),
-      "二4",
+      ...pick("二", 1),
       ...pick("四", 3),
       ...pick("五", 1),
     ],
@@ -226,7 +311,10 @@ function Exam({ m, set, finish }) {
         <small>全卷 100 分 · 正计时</small>
         <h1>闭卷模拟</h1>
         <p>
-          10 道单选、3 道双空填空、1 道浮点计算、3 道简答和 1
+          只从期末作业的 26 道考内原题抽取。计算题从二.3 和二.4
+          随机抽一题，文档标注二.4 必考，请重点复习。题干保留作业编号。
+          <br />
+          10 道单选、3 道双空填空、1 道计算、3 道简答和 1
           道叙述。客观题按原答案判分，主观题交卷后逐点自评。建议备好草稿纸。
         </p>
         <button className="primary" onClick={() => set(newExam())}>
@@ -317,7 +405,7 @@ function Exam({ m, set, finish }) {
         ))}
       </p>
       <small>
-        第 {i + 1} / 18 题　{points(id)} 分
+        第 {i + 1} / 18 题　{points(id)} 分　·　{label(id)}
       </small>
       <Form
         id={id}
@@ -363,7 +451,8 @@ function App() {
     scrollTo(0, 0);
   }
   function mark(n, advance = true) {
-    const next = order[order.indexOf(k) + 1],
+    const sequence = page === 5 ? ids : order;
+    const next = sequence[sequence.indexOf(k) + 1],
       retry = wrong.find((x) => x !== k);
     const to = page === 2 ? retry : next;
     patch({
@@ -372,7 +461,7 @@ function App() {
       k: advance && to ? to : k,
     });
     if (advance) {
-      toggle(page === 2 && !!retry);
+      toggle(page === 5 || (page === 2 && !!retry));
       if (!to || (page === 0 && k === "五4")) tab(1);
       scrollTo(0, 0);
     }
@@ -381,9 +470,10 @@ function App() {
     <button
       key={id}
       className={"row " + (id === k ? "active" : "")}
-      onClick={() => open(id, page === 2, page)}
+      onClick={() => open(id, page === 2 || page === 5, page)}
     >
-      {["○", "↻", "✓"][s[id] || 0]}　{lessons[id][0]}
+      {["○", "↻", "✓"][s[id] || 0]} {id}　{lessons[id][0]}
+      {optional.includes(id) ? "（选学）" : ""}
     </button>
   );
   return (
@@ -402,12 +492,14 @@ function App() {
             "错题本 " + wrong.length,
             "模拟考试",
             "考前速背",
+            "期末作业 · 原题全练",
           ].map((t, i) => (
             <button
               key={i}
               className={page === i ? "primary" : ""}
               onClick={() => {
-                if (i === 2 && wrong.length) open(wrong[0], true, 2);
+                if (i === 5) open(ids[0], true, 5);
+                else if (i === 2 && wrong.length) open(wrong[0], true, 2);
                 else if (i === 0 && page === 2) open(k);
                 else {
                   tab(i);
@@ -461,7 +553,10 @@ function App() {
         ) : page === 4 ? (
           <article>
             <h1>考前速背</h1>
-            {["四", "五", "二", "三", "一"].flatMap((type) =>
+            <p>
+              按作业顺序展开，先复述，再核对文档原答案。选学题在「原题全练」中查看。
+            </p>
+            {["一", "二", "三", "四", "五"].flatMap((type) =>
               main
                 .filter((x) => x[0] === type)
                 .map((x) => (
@@ -469,12 +564,6 @@ function App() {
                     <summary>
                       {label(x)}　{lessons[x][0]}
                     </summary>
-                    <p>{Q[x].t}</p>
-                    {Q[x].o.map((s, i) => (
-                      <div key={i}>
-                        {"ABCD"[i]}　{s}
-                      </div>
-                    ))}
                     <Answer id={x} />
                   </details>
                 )),
@@ -486,18 +575,28 @@ function App() {
           <div className="layout">
             <aside>
               <small>{page === 2 ? "待重做" : "课程目录"}</small>
-              {page === 2
-                ? wrong.map(row)
-                : groups.map((g) => (
-                    <details key={g[0]} open={g === group}>
-                      <summary>{g[0]}</summary>
-                      {g[1].map(row)}
+              {page === 5
+                ? sections.map((name) => (
+                    <details key={name} open={k[0] === name[0]}>
+                      <summary>{name}</summary>
+                      {ids.filter((x) => x[0] === name[0]).map(row)}
                     </details>
-                  ))}
+                  ))
+                : page === 2
+                  ? wrong.map(row)
+                  : groups.map((g) => (
+                      <details key={g[0]} open={g === group}>
+                        <summary>{g[0]}</summary>
+                        {g[1].map(row)}
+                      </details>
+                    ))}
             </aside>
             <article key={k + page}>
               <small>
-                {group[0]}　 /　 {label(k)}
+                {page === 5
+                  ? "期末作业　" + (ids.indexOf(k) + 1) + " / 29"
+                  : group[0]}
+                　 /　 {label(k)} {optional.includes(k) ? " · 选学" : ""}
               </small>
               <div className="switch">
                 <button
@@ -513,6 +612,12 @@ function App() {
                   独立做题
                 </button>
               </div>
+              {originals[k] && (
+                <details>
+                  <summary>查阅 Word 原题与原答案</summary>
+                  <Source id={k} />
+                </details>
+              )}
               {practice ? (
                 <Practice
                   id={k}

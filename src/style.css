@@ -198,3 +198,22 @@ input[type="checkbox"] {
     padding: 14px;
   }
 }
+.source,
+.prompt {
+  background: #edf6f2;
+  padding: 18px;
+  border-radius: 12px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.source div {
+  white-space: pre-wrap;
+  margin: 0.45em 0;
+}
+.source sub,
+.source sup {
+  line-height: 0;
+}
+.source img {
+  background: white;
+}
