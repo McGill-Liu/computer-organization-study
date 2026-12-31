@@ -6,29 +6,101 @@ import originals from "./original.json";
 import walkthrough from "./walk.json";
 import content from "./lessons.txt?raw";
 import "./style.css";
+import chap from "./chapters.json";
+import concepts from "./concepts.js";
+import "./warm.css";
 
-const { Q, P, groups } = data;
+const { Q, P } = data;
+Object.assign(Q, chap);
+const figures = import.meta.glob("./fig/*.png", {
+  eager: true,
+  import: "default",
+});
+const chapterNos = [1, 2, 3, 4, 5, 6, 8, 9];
+const names = [
+  "计算机系统概述",
+  "数据表示与编码",
+  "运算器与浮点运算",
+  "存储系统",
+  "指令与寻址",
+  "CPU 与控制器",
+  "总线与通信",
+  "输入输出与中断",
+];
+const summaries = [
+  "五大部件、软硬件与存储程序",
+  "原反补码、字节序、奇偶校验",
+  "补码加减、溢出、浮点规格化",
+  "存储容量、DRAM 刷新与 Cache",
+  "指令格式、有效地址与程序转移",
+  "寄存器、指令周期、流水线",
+  "总线分类、仲裁与传输时序",
+  "接口框图、中断响应与 DMA",
+];
+const homework = [
+  "一2 一1 一3 三1",
+  "三2 一5 一6",
+  "二4 二3 二2",
+  "四1 四2 四3 四4 二1",
+  "一10 一9",
+  "一7 一4 一8 四5 五4 五3",
+  "三3 四6 四7",
+  "五2 五1 一11",
+].map((s) => s.split(" "));
+const chapterIds = names.map((_, i) =>
+  Object.keys(chap).filter((k) => chap[k].m === i),
+);
+const modules = homework.map((h, i) => [...h, ...chapterIds[i]]);
+const all = modules.flat();
+const fixes = {
+  351: "原文选 D。串行加法要逐位等待进位，按进位传递延迟选 C。",
+  867: "原文选 B。数据通路宽度指一次能并行传送的位数，按定义选 C。",
+  828: "原文选 B。共享线路可减少连线，速度还受竞争影响。本题按减少线路的 C 判分。",
+};
+function Chapter({ id }) {
+  const q = chap[id],
+    letter = fixes[id] ? "C" : q.a[0];
+  return (
+    <>
+      <section className="example">
+        <small>从这道题理解 · {concepts[id].title}</small>
+        <p>{concepts[id].note}</p>
+        {q.o.length > 0 ? (
+          <strong>
+            {letter}　<Text value={q.o["ABCD".indexOf(letter)]} />
+          </strong>
+        ) : (
+          <b>{q.a.join(" · ")}</b>
+        )}
+        {fixes[id] && <p>{fixes[id]} 文档答案和讲解选项均计分。</p>}
+      </section>
+      <section className="source">
+        <small>文档原题与解答</small>
+        {q.raw.map((r, i) =>
+          typeof r === "number" ? (
+            <img
+              key={i}
+              src={figures["./fig/image" + r + ".png"]}
+              alt="文档解析图"
+            />
+          ) : (
+            <div key={i}>
+              <Text value={r} />
+            </div>
+          ),
+        )}
+      </section>
+    </>
+  );
+}
 const ids = Object.keys(originals);
 const optional = ["二1", "二2", "五3"];
-const sections = [
-  "一、单选题",
-  "二、计算题",
-  "三、填空题",
-  "四、简述题",
-  "五、叙述题",
-];
 for (const id of ids) {
   const { prompt, lines } = originals[id];
   Q[id].t = prompt;
   if (id[0] === "一")
     Q[id].o = lines.slice(1, 5).map((s) => s.trim().slice(1).trim());
 }
-groups[2][1] = ["二4"];
-groups.push([
-  "08　拓展练习",
-  ["练1", "练2"],
-  "换数字练习浮点加法。仅用于巩固，不进入模拟卷。",
-]);
 function Text({ value }) {
   return value
     .split(/(<sup>.*?<\/sup>|<sub>.*?<\/sub>)/g)
@@ -66,16 +138,18 @@ const lessons = Object.fromEntries(
       ];
     }),
 );
-const order = groups.flatMap((g) => g[1]),
-  main = ids.filter((k) => !optional.includes(k));
+const main = ids.filter((k) => !optional.includes(k));
 const label = (k) =>
-  k.startsWith("练") ? "变式 " + k[1] : "作业 " + k[0] + "." + k.slice(1);
-const objective = (k) => "一三".includes(k[0]);
+  chap[k]
+    ? "第" +
+      chapterNos[chap[k].m] +
+      "章 · 练习 " +
+      (chapterIds[chap[k].m].indexOf(k) + 1)
+    : k.startsWith("练")
+      ? "变式 " + k[1]
+      : "作业 " + k[0] + "." + k.slice(1);
+const objective = (k) => (chap[k] ? !!chap[k].a.length : "一三".includes(k[0]));
 const points = (k) => ({ 一: 2, 三: 6, 二: 10, 四: 12, 五: 16 })[k[0]];
-const score = (k, d) =>
-  (Q[k].a.filter((s, i) => d?.[i]?.replace(/\s/g, "") === s).length *
-    points(k)) /
-  Q[k].a.length;
 const initial = JSON.parse(localStorage.getItem("coStudy2") || "{}");
 function Figures({ id, only }) {
   return Q[id].p
@@ -156,12 +230,12 @@ function Form({ id, value = [], change, locked = false }) {
               key={s}
               onClick={() => change([letter])}
             >
-              {letter}　{s}
+              {letter}　<Text value={s} />
             </button>
           );
         })
-      ) : id[0] === "三" ? (
-        [0, 1].map((i) => (
+      ) : objective(id) ? (
+        Q[id].a.map((_, i) => (
           <input
             key={i}
             disabled={locked}
@@ -186,7 +260,7 @@ function Form({ id, value = [], change, locked = false }) {
   );
 }
 function Answer({ id }) {
-  const { a, h } = Q[id];
+  if (chap[id]) return <Chapter id={id} />;
   return (
     <>
       {originals[id] && <Source id={id} />}
@@ -213,61 +287,6 @@ function Guide({ id }) {
           </p>
         ))}
     </section>
-  );
-}
-function Practice({ id, value, change, mark, back }) {
-  const [checked, set] = useState(false);
-  const fail = objective(id) && score(id, value) !== points(id);
-  return (
-    <>
-      <Form
-        id={id}
-        value={value}
-        change={(a) => {
-          change(a);
-          set(false);
-        }}
-      />
-      <div>
-        <button
-          className="primary"
-          onClick={() => {
-            set(true);
-            if (fail) mark(1, false);
-          }}
-        >
-          核对答案
-        </button>
-        <button onClick={back}>返回讲解</button>
-      </div>
-      {checked && (
-        <>
-          <h3>
-            {objective(id)
-              ? fail
-                ? "已记录错题 · 请核对原词或选项"
-                : "答对了！"
-              : "请按要点逐项核对"}
-          </h3>
-          <Answer id={id} />
-          <button onClick={() => mark(1)}>还需复习</button>
-          {fail ? (
-            <button
-              onClick={() => {
-                change([]);
-                set(false);
-              }}
-            >
-              重做
-            </button>
-          ) : (
-            <button className="primary" onClick={() => mark(2)}>
-              独立答对 · 下一题 →
-            </button>
-          )}
-        </>
-      )}
-    </>
   );
 }
 function newExam() {
@@ -305,134 +324,649 @@ function Timer({ start }) {
     </small>
   );
 }
-function Exam({ m, set, finish }) {
-  if (!m)
-    return (
-      <article>
-        <small>全卷 100 分 · 正计时</small>
-        <h1>闭卷模拟</h1>
-        <p>
-          只从期末作业的 26 道考内原题抽取。计算题从二.3 和二.4
-          随机抽一题，文档标注二.4 必考，请重点复习。题干保留作业编号。
-          <br />
-          10 道单选、3 道双空填空、1 道计算、3 道简答和 1
-          道叙述。客观题按原答案判分，主观题交卷后逐点自评。建议备好草稿纸。
-        </p>
-        <button className="primary" onClick={() => set(newExam())}>
-          开始模拟
-        </button>
-      </article>
-    );
-  const i = m.i || 0,
-    id = m.l[i];
-  function jump(i) {
-    set({ ...m, i });
-    scrollTo(0, 0);
-  }
-  const pts = (k) =>
-    objective(k)
-      ? score(k, m.d[k])
-      : (points(k) * Q[k].a.filter((_, j) => m.r[k + j]).length) /
-        Q[k].a.length;
-  if (m.end)
-    return (
-      <article>
-        <h1>
-          模拟估分　{+m.l.reduce((n, k) => n + pts(k), 0).toFixed(1)} / 100
-        </h1>
-        <p>
-          用时 {Math.ceil((m.end - m.t) / 60000)}{" "}
-          分钟。主观题勾选你答出的要点，按题内均分估算。填空按原词匹配。
-        </p>
-        <button
-          className="primary"
-          onClick={() =>
-            finish(
-              Object.fromEntries(
-                m.l.map((k) => [k, pts(k) === points(k) ? 2 : 1]),
-              ),
-            )
-          }
-        >
-          完成自评，更新错题
-        </button>
-        <button
-          onClick={() => {
-            if (confirm("替换这份试卷？")) set(newExam());
-          }}
-        >
-          重新组卷
-        </button>
-        {m.l.map((k) => (
-          <section key={k}>
-            <small>
-              {label(k)}　{+pts(k).toFixed(1)} / {points(k)} 分
-            </small>
-            <Form id={k} value={m.d[k]} locked />
-            {!objective(k) &&
-              Q[k].a.map((s, j) => (
-                <label key={j}>
-                  <input
-                    type="checkbox"
-                    checked={!!m.r[k + j]}
-                    onChange={(e) =>
-                      set({ ...m, r: { ...m.r, [k + j]: e.target.checked } })
-                    }
-                  />
-                  {s}
-                </label>
-              ))}
-            <Answer id={k} />
-          </section>
-        ))}
-        <button onClick={() => scrollTo(0, 0)}>
-          回顶部查看分数并更新错题 ↑
-        </button>
-      </article>
-    );
+const deck = packs.flatMap((p) => p[1].split(" "));
+const paths = [
+  "M3 4h18v12H3z M8 20h8 M12 16v4 M6 8l3 2-3 2 M12 12h4",
+  "M3 6l2-1v6 M3 11h4 M10 5h4v6h-4z M17 6l2-1v6 M17 11h4 M3 15h4v5H3z M10 16l2-1v5 M10 20h4 M17 15h4v5h-4z",
+  "M3 7h7 M6.5 3.5v7 M14 7h7 M4 15l5 5 M9 15l-5 5 M14 16h7 M14 20h7",
+  "M3 5h18v6H3z M3 14h18v6H3z M6 8h2 M6 17h2",
+  "M8 5l-6 7 6 7 M16 5l6 7-6 7 M14 3l-4 18",
+  "M5 5h14v14H5z M9 9h6v6H9z M9 2v3 M15 2v3 M9 19v3 M15 19v3 M2 9h3 M2 15h3 M19 9h3 M19 15h3",
+  "M2 8h20l-4-4 M22 16H2l4 4 M6 8v3 M12 8v3 M18 8v3",
+  "M8 3v5 M16 3v5 M5 8h14v3a7 7 0 0 1-14 0z M12 18v4",
+];
+function Icon({ i }) {
   return (
-    <article>
-      <Timer start={m.t} />
-      <p>
-        {m.l.map((k, j) => (
-          <button
-            className={i === j ? "primary" : ""}
-            key={k}
-            onClick={() => jump(j)}
-          >
-            {j + 1}
-            {m.d[k]?.some(Boolean) ? " ✓" : ""}
-          </button>
-        ))}
-      </p>
-      <small>
-        第 {i + 1} / 18 题　{points(id)} 分　·　{label(id)}
-      </small>
-      <Form
-        id={id}
-        value={m.d[id]}
-        change={(a) => set({ ...m, d: { ...m.d, [id]: a } })}
-      />
-      {i > 0 && <button onClick={() => jump(i - 1)}>上一题</button>}
-      {i < 17 && (
-        <button className="primary" onClick={() => jump(i + 1)}>
-          下一题
-        </button>
-      )}
-      <button
-        onClick={() => {
-          if (confirm("确认交卷并查看答案？")) {
-            set({ ...m, end: Date.now() });
-            scrollTo(0, 0);
-          }
-        }}
-      >
-        交卷
-      </button>
-    </article>
+    <svg
+      width="25"
+      height="25"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[i]} />
+    </svg>
   );
 }
-const deck = packs.flatMap((p) => p[1].split(" "));
+const titleOf = (k) => (chap[k] ? concepts[k].title : lessons[k][0]);
+const norm = (s) => (s || "").replace(/\s/g, "").toUpperCase();
+function rate(k, d) {
+  if (fixes[k] && d?.[0] === "C") return 1;
+  const a = Q[k].a;
+  return a.filter((v, i) => norm(v) === norm(d?.[i])).length / a.length;
+}
+function SelfCheck({ k, d, mark }) {
+  const [checked, set] = useState(false);
+  const [v, write] = useState(d || []);
+  return (
+    <>
+      <Form
+        id={k}
+        value={v}
+        change={(x) => {
+          write(x);
+          set(false);
+        }}
+      />
+      {!checked ? (
+        <button className="primary" onClick={() => set(true)}>
+          核对答案
+        </button>
+      ) : (
+        <>
+          <h3>
+            {objective(k)
+              ? rate(k, v) === 1
+                ? "答对了"
+                : "再看一下这道题"
+              : "对照原答案，检查是否漏点"}
+          </h3>
+          <Answer id={k} />
+          <button onClick={() => mark(1)}>加入错题</button>
+          {!objective(k) || rate(k, v) === 1 ? (
+            <button className="primary" onClick={() => mark(2)}>
+              已掌握，下一题 →
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                write([]);
+                set(false);
+              }}
+            >
+              再试一次
+            </button>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+function App() {
+  const [state, update] = useState(initial),
+    [page, show] = useState("home"),
+    [pr, setPr] = useState(false),
+    [filter, choose] = useState("全部");
+  function patch(fields) {
+    const v = { ...state, ...fields };
+    localStorage.setItem("coStudy2", JSON.stringify(v));
+    update(v);
+  }
+  const { s = {}, k = "一2", tests = {}, scope = "all", done = {} } = state;
+  const mod = modules.findIndex((l) => l.includes(k));
+  const wrong = all.filter((x) => s[x] === 1);
+  const count = (list) => list.filter((x) => s[x] === 2).length;
+  const next = all.find((x) => s[x] !== 2);
+  function go(p) {
+    show(p);
+    scrollTo(0, 0);
+  }
+  function open(x, practice = false, p = "study") {
+    patch({ k: x, ...(p === "study" ? { last: x } : {}) });
+    setPr(practice);
+    go(p);
+  }
+  function start(key, list) {
+    const t = tests[key];
+    if (t && !t.end) {
+      patch({ scope: key });
+      go("exam");
+      return;
+    }
+    const l =
+      list ||
+      (key === "all" ? all : key === "mock" ? newExam().l : modules[key]);
+    patch({
+      scope: key,
+      tests: { ...tests, [key]: { l, i: 0, t: Date.now(), d: {}, r: {} } },
+    });
+    go("exam");
+  }
+  const examName = (x) =>
+    x === "all"
+      ? "全题库考试"
+      : x === "mock"
+        ? "作业模拟卷"
+        : names[x] + " · 模块考试";
+  const resume = (x) => tests[x] && !tests[x].end;
+  const selected =
+    page === "wrong"
+      ? wrong
+      : page === "book"
+        ? ids
+        : page === "extra"
+          ? ["练1", "练2"]
+          : modules[mod] || modules[0];
+  const list =
+    page === "study" && filter !== "全部"
+      ? selected.filter((x) => !!originals[x] === (filter === "作业"))
+      : selected;
+  function visit(id) {
+    choose("全部");
+    open(id);
+  }
+  function mark(n) {
+    const x = list[list.indexOf(k) + 1];
+    patch({
+      s: { ...s, [k]: n },
+      k: x || k,
+      ...(page === "study" ? { last: x || null } : {}),
+    });
+    if (!x) go(page === "study" ? "complete" : "home");
+    else {
+      setPr(page !== "study");
+      scrollTo(0, 0);
+    }
+  }
+  function exam() {
+    const t = tests[scope],
+      id = t.l[t.i],
+      l = t.l;
+    const save = (fields) =>
+      patch({ tests: { ...tests, [scope]: { ...t, ...fields } } });
+    const jump = (i) => {
+      save({ i });
+      scrollTo(0, 0);
+    };
+    const value = (x) => (objective(x) ? rate(x, t.d[x]) : Number(t.r[x] || 0));
+    const weight = (x) => (scope === "mock" ? points(x) : 100 / l.length);
+    const grade =
+      Math.round(l.reduce((sum, x) => sum + value(x) * weight(x), 0) * 10) / 10;
+    const incomplete = l.filter((x) => !objective(x) && t.r[x] === undefined);
+    const answered = (x) =>
+      t.d[x]?.filter((v) => v?.trim()).length ===
+      (objective(x) ? Q[x].a.length : 1);
+    const misses = l.filter((x) => value(x) < 1);
+    function finish() {
+      patch({
+        s: {
+          ...s,
+          ...Object.fromEntries(l.map((x) => [x, value(x) === 1 ? 2 : 1])),
+        },
+        done: { ...done, [scope]: grade },
+        tests: { ...tests, [scope]: { ...t, closed: true } },
+      });
+      go("home");
+    }
+    return (
+      <>
+        <div className="heading">
+          <h2>{examName(scope)}</h2>
+          {!t.end ? <Timer start={t.t} /> : <b>估分 {grade} / 100</b>}
+        </div>
+        {t.end && (
+          <article className="result">
+            <b>
+              未满分 {misses.length} 题　待自评 {incomplete.length} 题
+            </b>
+            <p>
+              主观题对照原答案自评。填空忽略空格，按原词给分。
+              {scope !== "mock" && "全卷每题等权。"}未自评暂计零分。
+            </p>
+            {incomplete.length > 0 && (
+              <button onClick={() => jump(l.indexOf(incomplete[0]))}>
+                下一道待自评
+              </button>
+            )}
+            {misses.length > 0 && (
+              <button
+                onClick={() =>
+                  jump(
+                    (l.findIndex((x, i) => i > t.i && value(x) < 1) + 1 ||
+                      l.indexOf(misses[0]) + 1) - 1,
+                  )
+                }
+              >
+                查看未满分题
+              </button>
+            )}
+            <button
+              className="primary"
+              onClick={() => {
+                if (
+                  !incomplete.length ||
+                  confirm("还有未自评的题，按零分记入错题？")
+                )
+                  finish();
+              }}
+            >
+              保存成绩与错题
+            </button>
+          </article>
+        )}
+        <div className="layout">
+          <article key={id}>
+            <small>
+              第 {t.i + 1} / {l.length} 题　·　{label(id)}　
+              {scope === "mock" ? points(id) + " 分" : ""}
+            </small>
+            <Form
+              id={id}
+              value={t.d[id]}
+              locked={!!t.end}
+              change={(v) => save({ d: { ...t.d, [id]: v } })}
+            />
+            {t.end && (
+              <>
+                {objective(id) ? (
+                  <h3>{value(id) === 1 ? "回答正确" : "请核对答案"}</h3>
+                ) : (
+                  <div>
+                    自评　
+                    {[0, 0.5, 1].map((v, i) => (
+                      <button
+                        key={v}
+                        className={t.r[id] === v ? "active" : ""}
+                        onClick={() => save({ r: { ...t.r, [id]: v } })}
+                      >
+                        {["未答对", "部分正确", "全对"][i]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Answer id={id} />
+              </>
+            )}
+            <footer>
+              <button disabled={!t.i} onClick={() => jump(t.i - 1)}>
+                上一题
+              </button>
+              {t.i < l.length - 1 && (
+                <button className="primary" onClick={() => jump(t.i + 1)}>
+                  下一题 →
+                </button>
+              )}
+              {!t.end && (
+                <button
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "还有 " +
+                          l.filter((x) => !answered(x)).length +
+                          " 题未录完。确定交卷？",
+                      )
+                    ) {
+                      save({ end: Date.now(), i: 0 });
+                      scrollTo(0, 0);
+                    }
+                  }}
+                >
+                  交卷
+                </button>
+              )}
+            </footer>
+          </article>
+          <aside>
+            <b>答题卡</b>
+            <p>
+              {t.end
+                ? "绿色为满分，橙色待核对"
+                : "已录入 " + l.filter(answered).length + " 题 · 自动保存"}
+            </p>
+            {l.map((x, i) => (
+              <button
+                key={x}
+                onClick={() => jump(i)}
+                className={
+                  "num " +
+                  (t.end
+                    ? value(x) === 1
+                      ? "ok"
+                      : "bad"
+                    : answered(x)
+                      ? "ok"
+                      : "") +
+                  (i === t.i ? " current" : "")
+                }
+              >
+                {i + 1}
+              </button>
+            ))}
+          </aside>
+        </div>
+      </>
+    );
+  }
+  function examButton(x) {
+    const review = tests[x]?.end && !tests[x].closed;
+    return (
+      <button
+        className="examBtn"
+        onClick={() => {
+          if (review) {
+            patch({ scope: x });
+            go("exam");
+          } else start(x);
+        }}
+      >
+        {review
+          ? "继续自评"
+          : resume(x)
+            ? "继续考试"
+            : x === "mock"
+              ? "作业模拟"
+              : x === "all"
+                ? "全题库考试"
+                : "模块考试"}
+        {done[x] != null ? " · " + done[x] + "分" : ""}
+      </button>
+    );
+  }
+  return (
+    <>
+      <header>
+        <div>
+          <button className="brand" onClick={() => go("home")}>
+            <i>组</i>计组自习室
+          </button>
+          <nav>
+            {[
+              ["home", "学习模块"],
+              ["book", "期末作业"],
+              ["sprint", "速背"],
+              ["wrong", "错题 " + wrong.length],
+              ["center", "考试"],
+            ].map(([p, t]) => (
+              <button
+                key={p}
+                className={page === p ? "active" : ""}
+                onClick={() => {
+                  choose("全部");
+                  if (p === "book") open(ids[0], true, p);
+                  else if (p === "wrong" && wrong.length)
+                    open(wrong[0], true, p);
+                  else go(p);
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
+      <main>
+        {page === "home" ? (
+          <>
+            <div className="hero">
+              <div>
+                <small>计算机组成原理　 /　 期末复习</small>
+                <h1>{next ? "从一道题，学懂一个知识点" : "所有模块已掌握"}</h1>
+                <p>先学期末作业，再练同类题。每学完一个模块，就能单独考试。</p>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    next
+                      ? visit(
+                          state.last && s[state.last] !== 2 ? state.last : next,
+                        )
+                      : go("center")
+                  }
+                >
+                  {next
+                    ? (state.last ? "继续学习" : "开始学习") + "　→"
+                    : "去考试"}
+                </button>
+                <button onClick={() => go("sprint")}>快速背作业</button>
+              </div>
+              <div
+                className="ring"
+                style={{ "--ratio": (count(all) / all.length) * 360 + "deg" }}
+              >
+                <div>
+                  <strong>
+                    {count(all)} <em>/ {all.length}</em>
+                  </strong>
+                  已掌握
+                </div>
+              </div>
+            </div>
+            <div className="heading">
+              <h2>知识模块</h2>
+              <small>
+                作业 {ids.length} 题　·　章节练习 {all.length - ids.length} 题
+              </small>
+            </div>
+            <div className="cards">
+              {modules.map((l, i) => (
+                <article className={"card m" + i} key={i}>
+                  <div className="line">
+                    <i>
+                      <Icon i={i} />
+                    </i>
+                    <small>第 {chapterNos[i]} 章</small>
+                  </div>
+                  <h2>{names[i]}</h2>
+                  <p>{summaries[i]}</p>
+                  <div className="line">
+                    <small>
+                      作业 {homework[i].length} · 练习 {chapterIds[i].length}
+                    </small>
+                    <small>
+                      {count(l)} / {l.length}
+                    </small>
+                  </div>
+                  <progress value={count(l)} max={l.length} />
+                  <footer>
+                    <button
+                      className="soft"
+                      onClick={() => visit(l.find((x) => s[x] !== 2) || l[0])}
+                    >
+                      {count(l) ? "继续学习" : "进入学习"} →
+                    </button>
+                    {examButton(i)}
+                  </footer>
+                </article>
+              ))}
+            </div>
+            <article className="heading">
+              <div>
+                <h2>全题库考试</h2>
+                <p>覆盖全部 8 个模块，可暂停续答。</p>
+              </div>
+              {examButton("all")}
+            </article>
+          </>
+        ) : page === "center" ? (
+          <>
+            <h1>考试</h1>
+            {["all", "mock", ...names.keys()].map((x) => (
+              <article className="heading" key={x}>
+                <div>
+                  <b>{examName(x)}</b>
+                  <p>
+                    {x === "all"
+                      ? "全部 200 题，含选学，等权计分"
+                      : x === "mock"
+                        ? "18 题 · 按期末分值从考内作业抽取"
+                        : modules[x].length + " 题 · 作业和章节练习全考"}
+                  </p>
+                </div>
+                {examButton(x)}
+              </article>
+            ))}
+          </>
+        ) : page === "exam" ? (
+          exam()
+        ) : page === "complete" ? (
+          <article>
+            <h1>本轮已学完</h1>
+            <p>
+              模块考试覆盖本章作业和全部练习。{count(modules[mod])} /{" "}
+              {modules[mod].length} 已掌握。
+            </p>
+            {examButton(mod)}
+            <button onClick={() => go("home")}>返回模块</button>
+            {examButton("all")}
+          </article>
+        ) : page === "sprint" ? (
+          <Sprint state={state} patch={patch} open={visit} />
+        ) : page === "wrong" && !wrong.length ? (
+          <article>暂无错题。答题后可将没记住的题加入这里。</article>
+        ) : (
+          <>
+            <div className="heading">
+              <h2>
+                {page === "study"
+                  ? names[mod]
+                  : page === "wrong"
+                    ? "错题复练"
+                    : page === "extra"
+                      ? "浮点拓展"
+                      : "期末作业 · 原题全练"}
+              </h2>
+              {mod >= 0 && examButton(mod)}
+            </div>
+            <div className="layout">
+              <article key={k}>
+                <small>
+                  {label(k)}　·　{list.indexOf(k) + 1} / {list.length}　
+                  {optional.includes(k) || ["956", "972"].includes(k)
+                    ? "选学"
+                    : k === "二4"
+                      ? "作业标注必考"
+                      : ""}
+                </small>
+                <div className="switch">
+                  <button
+                    className={!pr ? "active" : ""}
+                    onClick={() => setPr(false)}
+                  >
+                    看讲解
+                  </button>
+                  <button
+                    className={pr ? "active" : ""}
+                    onClick={() => setPr(true)}
+                  >
+                    自己做
+                  </button>
+                </div>
+                {pr ? (
+                  <SelfCheck k={k} mark={mark} />
+                ) : chap[k] ? (
+                  <>
+                    <Form id={k} locked />
+                    <Chapter id={k} />
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        setPr(true);
+                        scrollTo(0, 0);
+                      }}
+                    >
+                      自己做一次 →
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Lesson
+                      id={k}
+                      onPractice={() => {
+                        setPr(true);
+                        scrollTo(0, 0);
+                      }}
+                    />
+                    {originals[k] && (
+                      <details>
+                        <summary>核对原题与原答案</summary>
+                        <Source id={k} />
+                      </details>
+                    )}
+                  </>
+                )}
+                <footer>
+                  <button
+                    disabled={list.indexOf(k) <= 0}
+                    onClick={() => open(list[list.indexOf(k) - 1], pr, page)}
+                  >
+                    上一题
+                  </button>
+                  <button
+                    onClick={() =>
+                      list.indexOf(k) < list.length - 1
+                        ? open(list[list.indexOf(k) + 1], pr, page)
+                        : go(page === "study" ? "complete" : "home")
+                    }
+                  >
+                    {list.indexOf(k) < list.length - 1
+                      ? "下一题 →"
+                      : "结束本轮"}
+                  </button>
+                </footer>
+              </article>
+              <aside>
+                <b>本轮题目</b>
+                {page === "study" && (
+                  <div>
+                    {["全部", "作业", "练习"].map((f) => (
+                      <button
+                        key={f}
+                        className={filter === f ? "active" : ""}
+                        onClick={() => {
+                          choose(f);
+                          open(
+                            (f === "全部"
+                              ? selected
+                              : f === "作业"
+                                ? homework[mod]
+                                : chapterIds[mod])[0],
+                          );
+                        }}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {list.map((x) => (
+                  <button
+                    key={x}
+                    className={"row " + (x === k ? "active" : "")}
+                    onClick={() => open(x, pr, page)}
+                  >
+                    {s[x] === 2 ? "✓" : s[x] === 1 ? "↻" : "○"}{" "}
+                    {chap[x]
+                      ? "练" + (chapterIds[chap[x].m].indexOf(x) + 1)
+                      : x}
+                    　{titleOf(x)}
+                  </button>
+                ))}
+                {mod === 2 && (
+                  <button onClick={() => open("练1", true, "extra")}>
+                    补充变式
+                  </button>
+                )}
+              </aside>
+            </div>
+          </>
+        )}
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
 function Sprint({ state, patch, open }) {
   const { pile = deck, miss = [], blind = false } = state.sprint || {};
   const [flip, setFlip] = useState(false);
@@ -538,223 +1072,3 @@ function Sprint({ state, patch, open }) {
     </article>
   );
 }
-function App() {
-  const [state, update] = useState(initial),
-    [page, tab] = useState(6),
-    [practice, toggle] = useState(false);
-  const { s = {}, d = {}, k = "一2", m } = state;
-  function patch(values) {
-    const next = { ...state, ...values };
-    update(next);
-    localStorage.setItem("coStudy2", JSON.stringify(next));
-  }
-  const wrong = order.filter((x) => s[x] === 1),
-    count = main.filter((x) => s[x] === 2).length;
-  const group = groups.find((g) => g[1].includes(k));
-  function open(id, exercise = false, p = 0) {
-    patch({ k: id });
-    toggle(exercise);
-    tab(p);
-    scrollTo(0, 0);
-  }
-  function mark(n, advance = true) {
-    const sequence = page === 5 ? ids : order;
-    const next = sequence[sequence.indexOf(k) + 1],
-      retry = wrong.find((x) => x !== k);
-    const to = page === 2 ? retry : next;
-    patch({
-      s: { ...s, [k]: n },
-      d: advance ? { ...d, [k]: [] } : d,
-      k: advance && to ? to : k,
-    });
-    if (advance) {
-      toggle(page === 5 || (page === 2 && !!retry));
-      if (!to || (page === 0 && k === "五4")) tab(1);
-      scrollTo(0, 0);
-    }
-  }
-  const row = (id) => (
-    <button
-      key={id}
-      className={"row " + (id === k ? "active" : "")}
-      onClick={() => open(id, page === 2 || page === 5, page)}
-    >
-      {["○", "↻", "✓"][s[id] || 0]} {id}　{lessons[id][0]}
-      {optional.includes(id) ? "（选学）" : ""}
-    </button>
-  );
-  return (
-    <>
-      <header>
-        <div>
-          <b>计组自习室</b>
-          <span>已掌握 {count} / 26</span>
-        </div>
-      </header>
-      <main>
-        <nav>
-          <button
-            className={page === 6 ? "primary" : ""}
-            onClick={() => tab(6)}
-          >
-            考前冲刺
-          </button>
-          {[
-            "逐题学习",
-            "学习路线",
-            "错题本 " + wrong.length,
-            "模拟考试",
-            "考前速背",
-            "期末作业 · 原题全练",
-          ].map((t, i) => (
-            <button
-              key={i}
-              className={page === i ? "primary" : ""}
-              onClick={() => {
-                if (i === 5) open(ids[0], true, 5);
-                else if (i === 2 && wrong.length) open(wrong[0], true, 2);
-                else if (i === 0 && page === 2) open(k);
-                else {
-                  tab(i);
-                  toggle(false);
-                }
-              }}
-            >
-              {t}
-            </button>
-          ))}
-        </nav>
-        {page === 6 ? (
-          <Sprint state={state} patch={patch} open={open} />
-        ) : page === 1 ? (
-          <article>
-            <small>零基础 · 期末作业</small>
-            <h1>先讲解，再自测，最后闭卷写</h1>
-            <p>
-              用「考前冲刺」先过一轮，记不住的题再回来查讲解。简答与叙述合计 52
-              分，计算 10 分，单选 20 分，填空 18 分。
-            </p>
-            <p>
-              主线 26 道作业，另有 2 道变式和 3
-              道选学。进度仅保存在当前浏览器和打开位置。
-            </p>
-            {groups.map(([name, ids, intro]) => (
-              <section key={name}>
-                <h2>{name}</h2>
-                <p>{intro}</p>
-                <small>
-                  已掌握 {ids.filter((x) => s[x] === 2).length} / {ids.length}　
-                </small>
-                <button
-                  onClick={() => open(ids.find((x) => s[x] !== 2) || ids[0])}
-                >
-                  进入单元 →
-                </button>
-              </section>
-            ))}
-          </article>
-        ) : page === 3 ? (
-          <Exam
-            m={m}
-            set={(m) => patch({ m })}
-            finish={(results) => {
-              patch({
-                s: { ...s, ...results },
-                d: { ...d, ...Object.fromEntries(m.l.map((x) => [x, []])) },
-              });
-              tab(1);
-            }}
-          />
-        ) : page === 4 ? (
-          <article>
-            <h1>考前速背</h1>
-            <p>
-              按作业顺序展开，先复述，再核对文档原答案。选学题在「原题全练」中查看。
-            </p>
-            {["一", "二", "三", "四", "五"].flatMap((type) =>
-              main
-                .filter((x) => x[0] === type)
-                .map((x) => (
-                  <details key={x}>
-                    <summary>
-                      {label(x)}　{lessons[x][0]}
-                    </summary>
-                    <Answer id={x} />
-                  </details>
-                )),
-            )}
-          </article>
-        ) : page === 2 && !wrong.length ? (
-          <article>暂无错题。练习后可选择「还需复习」。</article>
-        ) : (
-          <div className="layout">
-            <aside>
-              <small>{page === 2 ? "待重做" : "课程目录"}</small>
-              {page === 5
-                ? sections.map((name) => (
-                    <details key={name} open={k[0] === name[0]}>
-                      <summary>{name}</summary>
-                      {ids.filter((x) => x[0] === name[0]).map(row)}
-                    </details>
-                  ))
-                : page === 2
-                  ? wrong.map(row)
-                  : groups.map((g) => (
-                      <details key={g[0]} open={g === group}>
-                        <summary>{g[0]}</summary>
-                        {g[1].map(row)}
-                      </details>
-                    ))}
-            </aside>
-            <article key={k + page}>
-              <small>
-                {page === 5
-                  ? "期末作业　" + (ids.indexOf(k) + 1) + " / 29"
-                  : group[0]}
-                　 /　 {label(k)} {optional.includes(k) ? " · 选学" : ""}
-              </small>
-              <div className="switch">
-                <button
-                  className={!practice ? "active" : ""}
-                  onClick={() => toggle(false)}
-                >
-                  知识讲解
-                </button>
-                <button
-                  className={practice ? "active" : ""}
-                  onClick={() => toggle(true)}
-                >
-                  独立做题
-                </button>
-              </div>
-              {originals[k] && (
-                <details>
-                  <summary>查阅 Word 原题与原答案</summary>
-                  <Source id={k} />
-                </details>
-              )}
-              {practice ? (
-                <Practice
-                  id={k}
-                  value={d[k]}
-                  change={(a) => patch({ d: { ...d, [k]: a } })}
-                  mark={mark}
-                  back={() => toggle(false)}
-                />
-              ) : (
-                <Lesson
-                  id={k}
-                  onPractice={() => {
-                    toggle(true);
-                    scrollTo(0, 0);
-                  }}
-                />
-              )}
-            </article>
-          </div>
-        )}
-      </main>
-    </>
-  );
-}
-createRoot(document.getElementById("root")).render(<App />);
