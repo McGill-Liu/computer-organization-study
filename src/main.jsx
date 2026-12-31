@@ -403,7 +403,29 @@ function SelfCheck({ k, d, mark }) {
     </>
   );
 }
+function sources(state, id) {
+  return state.errors?.[id] ?? (state.s?.[id] === 1 ? ["旧记录"] : []);
+}
+function record(state, source, entries) {
+  const errors = { ...state.errors },
+    s = { ...state.s };
+  for (const [id, n] of entries) {
+    const prev = sources(state, id);
+    const tags =
+      source === "复练"
+        ? n === 2
+          ? []
+          : prev
+        : prev.filter((t) => t !== source);
+    if (n === 1 && source !== "复练") tags.push(source);
+    errors[id] = tags;
+    s[id] = tags.length ? 1 : 2;
+  }
+  return { errors, s };
+}
 function App() {
+  const [origin, setOrigin] = useState("全部");
+  const [bankFilter, setBankFilter] = useState("全部题库");
   const [state, update] = useState(initial),
     [page, show] = useState("home"),
     [pr, setPr] = useState(false),
@@ -415,7 +437,18 @@ function App() {
   }
   const { s = {}, k = "一2", tests = {}, scope = "all", done = {} } = state;
   const mod = modules.findIndex((l) => l.includes(k));
-  const wrong = all.filter((x) => s[x] === 1);
+  const wrong = [...all, "练1", "练2"].filter((x) => sources(state, x).length);
+  const matches = (x) =>
+    origin === "全部" ||
+    sources(state, x).some((tag) => tag.startsWith(origin));
+  const filtered = wrong.filter(
+    (x) =>
+      matches(x) &&
+      (bankFilter === "全部题库" ||
+        (bankFilter === "作业"
+          ? !!originals[x]
+          : chap[x]?.m === Number(bankFilter))),
+  );
   const count = (list) => list.filter((x) => s[x] === 2).length;
   const next = all.find((x) => s[x] !== 2);
   function go(p) {
@@ -436,7 +469,15 @@ function App() {
     }
     const l =
       list ||
-      (key === "all" ? all : key === "mock" ? newExam().l : modules[key]);
+      (key === "all"
+        ? all
+        : key === "hw"
+          ? ids
+          : key === "mock"
+            ? newExam().l
+            : String(key).startsWith("ch")
+              ? chapterIds[Number(key.slice(2))]
+              : modules[key]);
     patch({
       scope: key,
       tests: { ...tests, [key]: { l, i: 0, t: Date.now(), d: {}, r: {} } },
@@ -444,15 +485,19 @@ function App() {
     go("exam");
   }
   const examName = (x) =>
-    x === "all"
-      ? "全题库考试"
-      : x === "mock"
-        ? "作业模拟卷"
-        : names[x] + " · 模块考试";
+    x === "hw"
+      ? "期末作业全卷"
+      : String(x).startsWith("ch")
+        ? "第" + chapterNos[x.slice(2)] + "章 · " + names[x.slice(2)]
+        : x === "all"
+          ? "全题库考试"
+          : x === "mock"
+            ? "作业模拟卷"
+            : names[x] + " · 旧版混合卷";
   const resume = (x) => tests[x] && !tests[x].end;
   const selected =
     page === "wrong"
-      ? wrong
+      ? filtered
       : page === "book"
         ? ids
         : page === "extra"
@@ -469,11 +514,12 @@ function App() {
   function mark(n) {
     const x = list[list.indexOf(k) + 1];
     patch({
-      s: { ...s, [k]: n },
+      ...record(state, page === "wrong" ? "复练" : "手动加入", [[k, n]]),
       k: x || k,
       ...(page === "study" ? { last: x || null } : {}),
     });
-    if (!x) go(page === "study" ? "complete" : "home");
+    if (!x)
+      go(page === "study" ? "complete" : page === "wrong" ? "errors" : "home");
     else {
       setPr(page !== "study");
       scrollTo(0, 0);
@@ -483,8 +529,12 @@ function App() {
     const t = tests[scope],
       id = t.l[t.i],
       l = t.l;
-    const save = (fields) =>
-      patch({ tests: { ...tests, [scope]: { ...t, ...fields } } });
+    const tag = "考试 · " + examName(scope);
+    const save = (fields, entries = []) =>
+      patch({
+        ...(entries.length ? record(state, tag, entries) : {}),
+        tests: { ...tests, [scope]: { ...t, ...fields } },
+      });
     const jump = (i) => {
       save({ i });
       scrollTo(0, 0);
@@ -500,14 +550,12 @@ function App() {
     const misses = l.filter((x) => value(x) < 1);
     function finish() {
       patch({
-        s: {
-          ...s,
-          ...Object.fromEntries(l.map((x) => [x, value(x) === 1 ? 2 : 1])),
-        },
         done: { ...done, [scope]: grade },
         tests: { ...tests, [scope]: { ...t, closed: true } },
       });
-      go("home");
+      setOrigin("考试");
+      setBankFilter("全部题库");
+      go("errors");
     }
     return (
       <>
@@ -518,11 +566,12 @@ function App() {
         {t.end && (
           <article className="result">
             <b>
-              未满分 {misses.length} 题　待自评 {incomplete.length} 题
+              未满分 {misses.length - incomplete.length} 题　待自评{" "}
+              {incomplete.length} 题
             </b>
             <p>
               主观题对照原答案自评。填空忽略空格，按原词给分。
-              {scope !== "mock" && "全卷每题等权。"}未自评暂计零分。
+              客观题交卷时、主观题自评时自动更新错题本。未自评暂计零分，不加入错题。
             </p>
             {incomplete.length > 0 && (
               <button onClick={() => jump(l.indexOf(incomplete[0]))}>
@@ -546,12 +595,12 @@ function App() {
               onClick={() => {
                 if (
                   !incomplete.length ||
-                  confirm("还有未自评的题，按零分记入错题？")
+                  confirm("未自评题计零分，不加入错题。确定结束自评？")
                 )
                   finish();
               }}
             >
-              保存成绩与错题
+              保存成绩，查看考试错题
             </button>
           </article>
         )}
@@ -578,7 +627,11 @@ function App() {
                       <button
                         key={v}
                         className={t.r[id] === v ? "active" : ""}
-                        onClick={() => save({ r: { ...t.r, [id]: v } })}
+                        onClick={() =>
+                          save({ r: { ...t.r, [id]: v } }, [
+                            [id, v === 1 ? 2 : 1],
+                          ])
+                        }
                       >
                         {["未答对", "部分正确", "全对"][i]}
                       </button>
@@ -607,7 +660,12 @@ function App() {
                           " 题未录完。确定交卷？",
                       )
                     ) {
-                      save({ end: Date.now(), i: 0 });
+                      save(
+                        { end: Date.now(), i: 0 },
+                        l
+                          .filter(objective)
+                          .map((x) => [x, value(x) === 1 ? 2 : 1]),
+                      );
                       scrollTo(0, 0);
                     }
                   }}
@@ -649,6 +707,7 @@ function App() {
     );
   }
   function examButton(x) {
+    if (typeof x === "number") x = "ch" + x;
     const review = tests[x]?.end && !tests[x].closed;
     return (
       <button
@@ -668,7 +727,9 @@ function App() {
               ? "作业模拟"
               : x === "all"
                 ? "全题库考试"
-                : "模块考试"}
+                : x === "hw"
+                  ? "作业考试"
+                  : "章节考试"}
         {done[x] != null ? " · " + done[x] + "分" : ""}
       </button>
     );
@@ -685,18 +746,24 @@ function App() {
               ["home", "学习模块"],
               ["book", "期末作业"],
               ["sprint", "速记"],
-              ["wrong", "错题 " + wrong.length],
+              ["errors", "错题本"],
               ["center", "考试"],
             ].map(([p, t]) => (
               <button
                 key={p}
-                className={page === p ? "active" : ""}
+                className={
+                  page === p || (page === "wrong" && p === "errors")
+                    ? "active"
+                    : ""
+                }
                 onClick={() => {
                   choose("全部");
                   if (p === "book") open(ids[0], true, p);
-                  else if (p === "wrong" && wrong.length)
-                    open(wrong[0], true, p);
-                  else go(p);
+                  else if (p === "errors") {
+                    setOrigin("全部");
+                    setBankFilter("全部题库");
+                    go(p);
+                  } else go(p);
                 }}
               >
                 {t}
@@ -787,19 +854,93 @@ function App() {
               {examButton("all")}
             </article>
           </>
+        ) : page === "errors" ? (
+          <article>
+            <h2>错题本 · {filtered.length} 题</h2>
+            <p>
+              按题去重，保存在本浏览器。速记和考试分别记录，复练时点「已掌握」清除该题全部来源。
+            </p>
+            {["全部", "速记", "考试", "手动加入", "旧记录"].map((x) => (
+              <button
+                key={x}
+                className={origin === x ? "active" : ""}
+                onClick={() => setOrigin(x)}
+              >
+                {x}{" "}
+                {
+                  wrong.filter(
+                    (id) =>
+                      x === "全部" ||
+                      sources(state, id).some((t) => t.startsWith(x)),
+                  ).length
+                }
+              </button>
+            ))}
+            <p>
+              <select
+                aria-label="按题库筛选"
+                value={bankFilter}
+                onChange={(e) => setBankFilter(e.target.value)}
+              >
+                <option>全部题库</option>
+                <option>作业</option>
+                {names.map((name, i) => (
+                  <option key={i} value={i}>
+                    第{chapterNos[i]}章 · {name}
+                  </option>
+                ))}
+              </select>
+            </p>
+            {origin === "旧记录" && (
+              <p>旧版未记录来源，无法判断当时是速记、练习还是考试。</p>
+            )}
+            {!filtered.length ? (
+              <p>当前筛选下暂无错题。</p>
+            ) : (
+              filtered.map((id) => (
+                <button
+                  className="choice"
+                  key={id}
+                  onClick={() => open(id, true, "wrong")}
+                >
+                  <small>
+                    {label(id)}　·　{sources(state, id).join(" / ")}
+                  </small>
+                  <br />
+                  <Text value={Q[id].t} />
+                </button>
+              ))
+            )}
+          </article>
         ) : page === "center" ? (
           <>
             <h1>考试</h1>
-            {["all", "mock", ...names.keys()].map((x) => (
+            <p>
+              作业和各章独立出卷。交卷后，客观题错题自动进入「错题本 →
+              考试」，主观题自评后记录。
+            </p>
+            {[
+              "hw",
+              ...names.map((_, i) => "ch" + i),
+              "mock",
+              "all",
+              ...Object.keys(tests).filter(
+                (x) => /^\d+$/.test(x) && !tests[x].closed,
+              ),
+            ].map((x) => (
               <article className="heading" key={x}>
                 <div>
                   <b>{examName(x)}</b>
                   <p>
-                    {x === "all"
-                      ? "全部 200 题，含选学，等权计分"
-                      : x === "mock"
-                        ? "18 题 · 按期末分值从考内作业抽取"
-                        : modules[x].length + " 题 · 作业和章节练习全考"}
+                    {x === "hw"
+                      ? "29 题 · 仅期末作业"
+                      : x.startsWith("ch")
+                        ? chapterIds[x.slice(2)].length + " 题 · 仅本章练习"
+                        : x === "all"
+                          ? "全部 200 题，含选学，等权计分"
+                          : x === "mock"
+                            ? "18 题 · 按期末分值从考内作业抽取"
+                            : modules[x].length + " 题 · 作业和章节练习全考"}
                   </p>
                 </div>
                 {examButton(x)}
@@ -812,7 +953,7 @@ function App() {
           <article>
             <h1>本轮已学完</h1>
             <p>
-              模块考试覆盖本章作业和全部练习。{count(modules[mod])} /{" "}
+              章节考试只考本章练习。{count(modules[mod])} /{" "}
               {modules[mod].length} 已掌握。
             </p>
             {examButton(mod)}
@@ -835,10 +976,17 @@ function App() {
                       ? "浮点拓展"
                       : "期末作业 · 原题全练"}
               </h2>
-              {mod >= 0 && examButton(mod)}
+              {page === "wrong" ? (
+                <button onClick={() => go("errors")}>返回错题本</button>
+              ) : page === "book" ? (
+                examButton("hw")
+              ) : (
+                mod >= 0 && examButton(mod)
+              )}
             </div>
             <div className="layout">
               <article key={k}>
+                {page === "wrong" && <p>{sources(state, k).join(" / ")}</p>}
                 <small>
                   {label(k)}　·　{list.indexOf(k) + 1} / {list.length}　
                   {optional.includes(k) || ["956", "972"].includes(k)
@@ -979,7 +1127,7 @@ function Sprint({ state, patch }) {
     setPick("");
     patch({
       flash: { ...state.flash, [bank]: next },
-      ...(grade ? { s: { ...state.s, [id]: grade } } : {}),
+      ...(grade ? record(state, "速记", [[id, grade]]) : {}),
     });
     scrollTo(0, 0);
   }
@@ -1056,6 +1204,17 @@ function Sprint({ state, patch }) {
           <small>
             {label(id)}　{pos + 1} / {list.length}
           </small>
+          <div className="bar">
+            <button disabled={pos === 0} onClick={() => move(pos - 1)}>
+              ← 上一题
+            </button>
+            <button
+              disabled={pos === list.length - 1}
+              onClick={() => move(pos + 1)}
+            >
+              下一题 →
+            </button>
+          </div>
           <h2>
             <Text value={q.t} />
           </h2>
@@ -1115,6 +1274,7 @@ function Sprint({ state, patch }) {
       ) : (
         <>
           <h2>本轮结束</h2>
+          <button onClick={() => move(list.length - 1)}>← 上一题</button>
           <button onClick={() => move(0)}>再背一轮</button>
         </>
       )}
