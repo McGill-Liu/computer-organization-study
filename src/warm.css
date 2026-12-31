@@ -407,3 +407,90 @@ section {
   display: block;
   margin: auto;
 }
+.memory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 345px;
+  align-items: start;
+  gap: 20px;
+}
+.memory .sprint {
+  width: 100%;
+  margin: 0;
+  min-width: 0;
+}
+.memory .numbers {
+  padding: 20px;
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+}
+.numbers h4 {
+  margin: 16px 0 5px;
+}
+.chapter {
+  display: block;
+  margin: 8px 0 2px;
+}
+.legend {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.legend small {
+  padding: 3px 7px;
+  border-radius: 7px;
+}
+.memory .tile {
+  width: 37px;
+  height: 37px;
+  margin: 3px;
+  padding: 0;
+  text-align: center;
+  border: 0;
+  border-radius: 9px;
+}
+.memory .mem0 {
+  background: #f3eee7;
+  color: #61574e;
+}
+.memory .mem1 {
+  background: #ffdeda;
+  color: #a32021;
+}
+.memory .mem2 {
+  background: #d5f2df;
+  color: #146037;
+}
+.memory .tile[aria-current] {
+  outline: 2px solid #583c2c;
+  outline-offset: 1px;
+}
+.memory .jump {
+  display: none;
+}
+@media (max-width: 780px) {
+  .memory {
+    display: block;
+  }
+  .memory .jump {
+    display: block;
+    margin: 0 0 8px auto;
+  }
+  .memory .numbers {
+    display: none;
+  }
+  .memory .numbers.expanded {
+    display: block;
+    position: fixed;
+    inset: 8px;
+    width: auto;
+    max-height: none;
+    z-index: 10;
+    box-shadow: 0 0 0 30px #33201066;
+  }
+  .numbers .line {
+    position: sticky;
+    top: -20px;
+    background: #fffefb;
+    padding: 8px 0;
+  }
+}
