@@ -494,3 +494,40 @@ section {
     padding: 8px 0;
   }
 }
+.memory .favorite {
+  color: #874708;
+  background: #fff3d9;
+  border-color: #efdab0;
+  font-size: 14px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.memory .favorite[aria-pressed="true"] {
+  background: #ffdf92;
+  border-color: #e2ac46;
+}
+.memory .tile.starred {
+  position: relative;
+}
+.memory .tile.starred::after {
+  content: "★";
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  color: #a25a00;
+  font-size: 12px;
+  line-height: 1;
+  text-shadow: 0 0 2px white;
+}
+.savedList {
+  margin-top: 20px;
+  border-top: 1px solid #ecdccc;
+  padding: 16px 0 0;
+  scroll-margin-top: 65px;
+}
+.savedList b {
+  color: #874708;
+}
+.savedList p {
+  font-size: 14px;
+}

@@ -123,6 +123,53 @@ function Sprint({ state, patch }) {
     originals[x] ? x.slice(1) : chapterIds[chap[x].m].indexOf(x) + 1;
   const id = list[pos],
     q = Q[id];
+  const favorites = state.favorites || [];
+  const saved = favorites.includes(id);
+  const starred = groups.map((items) =>
+    items.filter((x) => favorites.includes(x)),
+  );
+  const total = starred.flat().length;
+  function toggleFavorite() {
+    patch({
+      favorites: saved ? favorites.filter((x) => x !== id) : [...favorites, id],
+    });
+  }
+  function questionGroups(rows) {
+    return rows.map(
+      (items, i) =>
+        items.length > 0 && (
+          <div key={i}>
+            <h4>
+              {categories[i]} · {items.length}
+            </h4>
+            {items.map((x, j) => (
+              <React.Fragment key={x}>
+                {bank === "chap" && chap[items[j - 1]]?.m !== chap[x].m && (
+                  <small className="chapter">
+                    第 {chapterNos[chap[x].m]} 章
+                  </small>
+                )}
+                <button
+                  title={label(x)}
+                  aria-current={x === id ? "step" : undefined}
+                  aria-label={
+                    label(x) + " " + ["未标记", "没记住", "记住了"][status(x)]
+                  }
+                  className={
+                    "tile mem" +
+                    status(x) +
+                    (favorites.includes(x) ? " starred" : "")
+                  }
+                  onClick={() => move(list.indexOf(x))}
+                >
+                  {number(x)}
+                </button>
+              </React.Fragment>
+            ))}
+          </div>
+        ),
+    );
+  }
   function move(next, grade) {
     expand(false);
     setShow(false);
@@ -208,9 +255,18 @@ function Sprint({ state, patch }) {
         </button>
         {q ? (
           <div key={id}>
-            <small>
-              {label(id)}　{pos + 1} / {list.length}
-            </small>
+            <div className="line">
+              <small>
+                {label(id)}　{pos + 1} / {list.length}
+              </small>
+              <button
+                className="favorite"
+                aria-pressed={saved}
+                onClick={toggleFavorite}
+              >
+                {saved ? "★ 已收藏" : "☆ 收藏"}
+              </button>
+            </div>
             <div className="bar">
               <button disabled={pos === 0} onClick={() => move(pos - 1)}>
                 ← 上一题
@@ -290,6 +346,17 @@ function Sprint({ state, patch }) {
       <aside className={"numbers " + (expanded ? "expanded" : "")}>
         <div className="line">
           <b>全部题号</b>
+          <button
+            className="favorite"
+            onClick={(e) =>
+              e.currentTarget
+                .closest("aside")
+                .querySelector(".savedList")
+                .scrollIntoView({ block: "start" })
+            }
+          >
+            ★ 收藏 {total} ↓
+          </button>
           <button className="jump" onClick={() => expand(false)}>
             关闭
           </button>
@@ -301,38 +368,15 @@ function Sprint({ state, patch }) {
             </small>
           ))}
         </div>
-        {groups.map(
-          (items, i) =>
-            items.length > 0 && (
-              <div key={i}>
-                <h4>
-                  {categories[i]} · {items.length}
-                </h4>
-                {items.map((x, j) => (
-                  <React.Fragment key={x}>
-                    {bank === "chap" && chap[items[j - 1]]?.m !== chap[x].m && (
-                      <small className="chapter">
-                        第 {chapterNos[chap[x].m]} 章
-                      </small>
-                    )}
-                    <button
-                      title={label(x)}
-                      aria-current={x === id ? "step" : undefined}
-                      aria-label={
-                        label(x) +
-                        " " +
-                        ["未标记", "没记住", "记住了"][status(x)]
-                      }
-                      className={"tile mem" + status(x)}
-                      onClick={() => move(list.indexOf(x))}
-                    >
-                      {number(x)}
-                    </button>
-                  </React.Fragment>
-                ))}
-              </div>
-            ),
-        )}
+        {questionGroups(groups)}
+        <section className="savedList" aria-label="收藏题号">
+          <b>★ 收藏题号 · {total}</b>
+          {total ? (
+            questionGroups(starred)
+          ) : (
+            <p>点题目旁的「☆ 收藏」，把重难点放在这里。</p>
+          )}
+        </section>
       </aside>
     </div>
   );
