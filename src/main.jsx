@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import data from "./data.json";
-import { packs, cues } from "./cram.js";
 import originals from "./original.json";
 import walkthrough from "./walk.json";
 import content from "./lessons.txt?raw";
@@ -324,7 +323,6 @@ function Timer({ start }) {
     </small>
   );
 }
-const deck = packs.flatMap((p) => p[1].split(" "));
 const paths = [
   "M3 4h18v12H3z M8 20h8 M12 16v4 M6 8l3 2-3 2 M12 12h4",
   "M3 6l2-1v6 M3 11h4 M10 5h4v6h-4z M17 6l2-1v6 M17 11h4 M3 15h4v5H3z M10 16l2-1v5 M10 20h4 M17 15h4v5h-4z",
@@ -686,7 +684,7 @@ function App() {
             {[
               ["home", "学习模块"],
               ["book", "期末作业"],
-              ["sprint", "速背"],
+              ["sprint", "速记"],
               ["wrong", "错题 " + wrong.length],
               ["center", "考试"],
             ].map(([p, t]) => (
@@ -729,7 +727,7 @@ function App() {
                     ? (state.last ? "继续学习" : "开始学习") + "　→"
                     : "去考试"}
                 </button>
-                <button onClick={() => go("sprint")}>快速背作业</button>
+                <button onClick={() => go("sprint")}>答案速记</button>
               </div>
               <div
                 className="ring"
@@ -822,7 +820,7 @@ function App() {
             {examButton("all")}
           </article>
         ) : page === "sprint" ? (
-          <Sprint state={state} patch={patch} open={visit} />
+          <Sprint state={state} patch={patch} />
         ) : page === "wrong" && !wrong.length ? (
           <article>暂无错题。答题后可将没记住的题加入这里。</article>
         ) : (
@@ -967,108 +965,159 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
-function Sprint({ state, patch, open }) {
-  const { pile = deck, miss = [], blind = false } = state.sprint || {};
-  const [flip, setFlip] = useState(false);
-  const id = pile[0],
-    visible = !blind || flip;
-  function change(list, hide = blind, review = miss) {
-    patch({ sprint: { pile: list, miss: review, blind: hide } });
-    setFlip(false);
+function Sprint({ state, patch }) {
+  const [bank, setBank] = useState(state.flashBank || "hw");
+  const [show, setShow] = useState(false);
+  const [pick, setPick] = useState("");
+  const lists = { hw: ids, chap: chapterIds.flat(), ...chapterIds };
+  const list = lists[bank];
+  const pos = state.flash?.[bank] || 0;
+  const id = list[pos],
+    q = Q[id];
+  function move(next, grade) {
+    setShow(false);
+    setPick("");
+    patch({
+      flash: { ...state.flash, [bank]: next },
+      ...(grade ? { s: { ...state.s, [id]: grade } } : {}),
+    });
     scrollTo(0, 0);
   }
-  function grade(again) {
-    const review = miss.filter((x) => x !== id);
-    if (again) review.push(id);
-    change(pile.slice(1), blind, review);
+  function select(x) {
+    setBank(x);
+    setShow(false);
+    setPick("");
+    patch({ flashBank: x });
   }
-  const pack = packs.find((p) => p[1].split(" ").includes(id));
+  const short = {
+    73: "存储程序＝预存指令与数据，自动取指执行。机器字长＝一次处理位数。存储单元＝一个地址对应的空间。容量＝总存储量。主机＝CPU＋内存。虚拟机＝软件模拟的机器。CPU＝中央处理器。ALU＝算术逻辑单元。CPI＝平均每条指令的周期数。MIPS＝每秒百万条指令数。",
+    85: "五大部件 · 指令和数据均用二进制 · 存储程序（核心）",
+    93: "运算器计算，控制器发令，存储器保存，输入设备送入，输出设备送出。",
+    102: "操作系统管资源，语言处理程序翻译代码，数据库管理系统管理数据。",
+    109: "内存可直接访问、快、容量小；外存需调入、慢、容量大、长期保存。",
+    115: "取指阶段读指令，执行阶段读写数据。",
+    120: "一次传输、一次运算、一个存储单元、一条指令的位数。四者可不同。",
+    145: "11001101、01010110、11101010、01100101",
+    161: "0000 0000 0101 0011、1111 1111 1001 1011、1111 1111 1101 1011、0000 0000 0111 0110",
+    477: "寄存器在 CPU 内，最快最小。主存可直接访问。外存慢、容量大、长期保存。",
+    482: "兼顾速度、容量和成本。Cache 小而快，主存放运行中的程序，辅存大而便宜。",
+    595: "一条指令、一次运算、一个存储单元的位数。指令可为半字、单字或多字长。",
+    602: "零地址可隐含操作数。一地址可有一个操作数，也可另有隐含操作数。",
+    642: "用空余地址字段扩展操作码，增加可表示的指令种类。",
+    652: "0 次：立即、寄存器。1 次：直接、寄存器间接、相对、基址、变址。含取指 4 次：二次内存间接。",
+    924: "数据双向，地址通常单向。复用靠时序，先地址后数据。",
+    929: "串行逐位，线路少、适合远距离。并行多位同时传，线路多、适合短距离。",
+    962: "查询反复等待，中断就绪通知，DMA 硬件成块直传。",
+    974: "准备（保护现场）→ 处理（中断服务）→ 结尾（恢复现场并返回）。",
+    二1: "4 MB · 8 片",
+    二2: "左移 92H · 右移 E4H",
+    二3: "1111 0110，−10，未溢出",
+    二4: "1 0 001 00110",
+    五3: "PC → MAR，M[MAR] → MDR → IR，PC + 1 → PC，0 → ACC",
+    四1: "存取时间＝启动到完成。周期＝连续启动最小间隔。带宽＝每秒最大传输量。",
+    四2: "集中死区长，分散周期加倍，异步定时逐行刷新、死区短。",
+    四3: "全相联任意行，直接映射固定行，组相联固定组内任意行。",
+    四4: "改进芯片工艺 · 多体并行 · 引入 Cache",
+    四5: "分阶段重叠执行。资源相关、数据相关、控制相关。",
+    四6: "共享的信息传输通道。数据、地址、控制总线。",
+    四7: "协调使用权和传送时序。同步统一时钟，异步请求应答。",
+    五1: "CPU 与外设间的连接电路。控制、缓冲、状态、转换、请求、选择。",
+    五2: "无条件直接传，查询循环检测，中断就绪通知 CPU，DMA 控制器直接搬运。",
+    五4: "硬布线靠逻辑电路，快、难改。微程序读控制存储器，较慢、易改。",
+  };
   return (
     <article className="sprint">
       <div className="bar">
         <button
-          className={!blind ? "active" : ""}
-          onClick={() => change(pile.length ? pile : deck, false)}
+          className={bank === "hw" ? "primary" : ""}
+          onClick={() => select("hw")}
         >
-          看口诀
+          期末作业 · 29
         </button>
         <button
-          className={blind ? "active" : ""}
-          onClick={() => change(pile.length ? pile : deck, true)}
+          className={bank !== "hw" ? "primary" : ""}
+          onClick={() => select("chap")}
         >
-          遮答案背
-        </button>
-        <button disabled={!miss.length} onClick={() => change(miss, true)}>
-          只背没记住的 · {miss.length}
+          章节练习 · 171
         </button>
       </div>
-      {id ? (
+      {bank !== "hw" && (
+        <select value={bank} onChange={(e) => select(e.target.value)}>
+          <option value="chap">全部章节</option>
+          {names.map((n, i) => (
+            <option key={i} value={i}>
+              {n} · {chapterIds[i].length}
+            </option>
+          ))}
+        </select>
+      )}
+      {q ? (
         <div key={id}>
           <small>
-            {pack[0]}　/　{label(id)}　·　本轮剩 {pile.length} 题
+            {label(id)}　{pos + 1} / {list.length}
           </small>
           <h2>
-            <Text value={Q[id].t} />
+            <Text value={q.t} />
           </h2>
-          {Q[id].o.map((v, i) => (
-            <div key={i}>
-              {"ABCD"[i]}　{v}
-            </div>
-          ))}
-          {visible ? (
+          {q.o.map((v, i) => {
+            let l = "ABCD"[i];
+            return (
+              <button
+                className={
+                  "choice " +
+                  (show && l === q.a[0] ? "ok" : pick === l ? "active" : "")
+                }
+                disabled={show}
+                key={l}
+                onClick={() => setPick(l)}
+              >
+                {l}　<Text value={v} />
+              </button>
+            );
+          })}
+          {show ? (
             <>
               <section className="example">
-                <small>记忆提示 · 考场上按下面的要点展开</small>
-                <h2>{cues[id][0]}</h2>
-                <p>{cues[id][1]}</p>
+                <b>
+                  {q.o.length
+                    ? "原答案 " + q.a[0] + (fixes[id] ? "　另接受 C" : "")
+                    : objective(id)
+                      ? q.a.join("　/　")
+                      : short[id]}
+                </b>
+                {!objective(id) &&
+                  chap[id]?.raw
+                    .filter((x) => typeof x === "number" && x !== 8)
+                    .map((x) => (
+                      <img key={x} src={figures["./fig/image" + x + ".png"]} />
+                    ))}
               </section>
               <div className="bar">
-                <button onClick={() => grade(true)}>没记住</button>
-                <button onClick={() => change(pile, true)}>遮住再背</button>
-                <button className="primary" onClick={() => grade(false)}>
-                  会了，下一题 →
+                <button onClick={() => move(pos + 1, 1)}>
+                  没记住 · 加入错题
+                </button>
+                <button className="primary" onClick={() => move(pos + 1, 2)}>
+                  记住了 →
                 </button>
               </div>
-              {Q[id].p.length > 0 && <Figures id={id} />}
-              <details>
-                <summary>核对 Word 原答案</summary>
-                <Source id={id} />
-              </details>
-              <button onClick={() => open(id)}>看零基础讲解</button>
+              {originals[id] && <Figures id={id} />}
             </>
           ) : (
-            <button className="primary" onClick={() => setFlip(true)}>
-              背完了，显示答案
+            <button
+              className="primary choice"
+              style={{ textAlign: "center" }}
+              onClick={() => setShow(true)}
+            >
+              揭晓答案
             </button>
           )}
         </div>
       ) : (
         <>
           <h2>本轮结束</h2>
-          {miss.length > 0 ? (
-            <button className="primary" onClick={() => change(miss, true)}>
-              再背没记住的 {miss.length} 题
-            </button>
-          ) : (
-            <button className="primary" onClick={() => change(deck, true)}>
-              闭卷复述全部 26 题
-            </button>
-          )}
+          <button onClick={() => move(0)}>再背一轮</button>
         </>
       )}
-      <section>
-        <small>跳到指定题型 · 全部来自期末作业</small>
-        <p>
-          先手写浮点，再拿填空。简答和叙述共 52
-          分，盖住答案说出关键词，画图题动笔画一次。最后扫单选和补码。
-        </p>
-        <button onClick={() => change(deck)}>全部 26 题</button>
-        {packs.map(([title, list]) => (
-          <button key={title} onClick={() => change(list.split(" "))}>
-            {title}
-          </button>
-        ))}
-      </section>
     </article>
   );
 }
